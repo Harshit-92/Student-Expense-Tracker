@@ -1,7 +1,7 @@
 """Student Expense Manager — Flask Application.
 
 Modules implemented:
-- Module 1: Authentication (/register, /login, /logout)
+- Module 1: Authentication (/register, /login, /logout, /login/google, /auth/google/callback)
 - Module 2: Dashboard (/dashboard)
 - Module 3: Add Transaction (/add-transaction)
 - Module 4: Person-Wise Management (/people, /people/quick-add, /person/<id>)
@@ -16,8 +16,10 @@ import os
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from urllib.parse import urlparse
 
+from authlib.integrations.flask_client import OAuth
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import (
@@ -29,11 +31,13 @@ from flask_login import (
     logout_user,
 )
 from mysql.connector import Error, IntegrityError
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import get_db_connection
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
 secret_key = os.getenv("SECRET_KEY")
 if not secret_key:
@@ -43,6 +47,24 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = secret_key
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Ensure url_for(..., _external=True) uses https:// behind PythonAnywhere's proxy
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+# Google OAuth 2.0 (Authlib)
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_OAUTH_CONFIGURED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+
+oauth = OAuth(app)
+if GOOGLE_OAUTH_CONFIGURED:
+    oauth.register(
+        name="google",
+        client_id=GOOGLE_CLIENT_ID,
+        client_secret=GOOGLE_CLIENT_SECRET,
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -183,12 +205,24 @@ def format_inr(value) -> str:
 class User(UserMixin):
     """Authenticated user model backed by the `users` MySQL table."""
 
-    def __init__(self, user_id: int, name: str, email: str, created_at=None):
+    def __init__(
+        self,
+        user_id: int,
+        name: str,
+        email: str,
+        created_at=None,
+        google_id=None,
+        profile_pic=None,
+        has_password: bool = True,
+    ):
         self.id = str(user_id)
         self.user_id = int(user_id)
         self.name = name
         self.email = email
         self.created_at = created_at
+        self.google_id = google_id
+        self.profile_pic = profile_pic
+        self.has_password = bool(has_password)
 
 
 def _get_user_by_id(user_id: int):
@@ -198,7 +232,12 @@ def _get_user_by_id(user_id: int):
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
-            "SELECT user_id, name, email, created_at FROM users WHERE user_id = %s",
+            """
+            SELECT user_id, name, email, google_id, profile_pic,
+                   (password IS NOT NULL) AS has_password, created_at
+            FROM users
+            WHERE user_id = %s
+            """,
             (user_id,),
         )
         row = cursor.fetchone()
@@ -208,6 +247,9 @@ def _get_user_by_id(user_id: int):
                 name=row["name"],
                 email=row["email"],
                 created_at=row["created_at"],
+                google_id=row["google_id"],
+                profile_pic=row["profile_pic"],
+                has_password=bool(row["has_password"]),
             )
         return None
     finally:
@@ -477,7 +519,11 @@ def login():
             conn = get_db_connection()
             cursor = conn.cursor(dictionary=True)
             cursor.execute(
-                "SELECT user_id, name, email, password, created_at FROM users WHERE email = %s",
+                """
+                SELECT user_id, name, email, password, google_id, profile_pic, created_at
+                FROM users
+                WHERE email = %s
+                """,
                 (email,),
             )
             row = cursor.fetchone()
@@ -490,12 +536,22 @@ def login():
             if conn is not None and conn.is_connected():
                 conn.close()
 
+        if row and not row["password"]:
+            flash(
+                "This account uses Google Sign-In. Please click 'Sign in with Google' below.",
+                "info",
+            )
+            return render_template("login.html", form_data=form_data)
+
         if row and check_password_hash(row["password"], password):
             user = User(
                 user_id=row["user_id"],
                 name=row["name"],
                 email=row["email"],
                 created_at=row["created_at"],
+                google_id=row["google_id"],
+                profile_pic=row["profile_pic"],
+                has_password=True,
             )
             login_user(user, remember=remember)
             flash(f"Welcome back, {user.name}!", "success")
@@ -508,6 +564,152 @@ def login():
         return render_template("login.html", form_data=form_data)
 
     return render_template("login.html", form_data=form_data)
+
+
+@app.route("/login/google")
+def login_google():
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard"))
+
+    if not GOOGLE_OAUTH_CONFIGURED:
+        flash(
+            "Google Sign-In is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.",
+            "info",
+        )
+        return redirect(url_for("login"))
+
+    redirect_uri = url_for("google_callback", _external=True)
+    return oauth.google.authorize_redirect(redirect_uri)
+
+
+@app.route("/auth/google/callback")
+def google_callback():
+    if not GOOGLE_OAUTH_CONFIGURED:
+        flash("Google Sign-In is not configured yet.", "info")
+        return redirect(url_for("login"))
+
+    if request.args.get("error"):
+        flash("Google sign-in was cancelled or denied.", "info")
+        return redirect(url_for("login"))
+
+    try:
+        token = oauth.google.authorize_access_token()
+        user_info = token.get("userinfo")
+        if not user_info:
+            user_info = oauth.google.userinfo()
+    except Exception:
+        flash("Could not complete Google sign-in. Please try again.", "error")
+        return redirect(url_for("login"))
+
+    google_id = (user_info.get("sub") or "").strip()
+    email = (user_info.get("email") or "").strip().lower()
+    if not google_id or not email:
+        flash("Google did not return the required email and account ID.", "error")
+        return redirect(url_for("login"))
+
+    name = (user_info.get("name") or email.split("@")[0]).strip()[:100]
+    profile_pic = (user_info.get("picture") or "").strip()[:512] or None
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+
+        # Match existing user by google_id first, then by email
+        cursor.execute(
+            """
+            SELECT user_id, name, email, google_id, profile_pic,
+                   (password IS NOT NULL) AS has_password, created_at
+            FROM users
+            WHERE google_id = %s
+            """,
+            (google_id,),
+        )
+        row = cursor.fetchone()
+
+        if row:
+            if profile_pic and profile_pic != row["profile_pic"]:
+                cursor.execute(
+                    "UPDATE users SET profile_pic = %s WHERE user_id = %s",
+                    (profile_pic, row["user_id"]),
+                )
+                conn.commit()
+                row["profile_pic"] = profile_pic
+            user = User(
+                user_id=row["user_id"],
+                name=row["name"],
+                email=row["email"],
+                created_at=row["created_at"],
+                google_id=row["google_id"],
+                profile_pic=row["profile_pic"],
+                has_password=bool(row["has_password"]),
+            )
+            login_user(user)
+            flash(f"Welcome back, {user.name}!", "success")
+            return redirect(url_for("dashboard"))
+
+        cursor.execute(
+            """
+            SELECT user_id, name, email, google_id, profile_pic,
+                   (password IS NOT NULL) AS has_password, created_at
+            FROM users
+            WHERE email = %s
+            """,
+            (email,),
+        )
+        row = cursor.fetchone()
+
+        if row:
+            cursor.execute(
+                "UPDATE users SET google_id = %s, profile_pic = %s WHERE user_id = %s",
+                (google_id, profile_pic, row["user_id"]),
+            )
+            conn.commit()
+            user = User(
+                user_id=row["user_id"],
+                name=row["name"],
+                email=row["email"],
+                created_at=row["created_at"],
+                google_id=google_id,
+                profile_pic=profile_pic,
+                has_password=bool(row["has_password"]),
+            )
+            login_user(user)
+            flash(f"Google account linked! Welcome back, {user.name}.", "success")
+            return redirect(url_for("dashboard"))
+
+        # New user via Google Sign-In (password remains NULL)
+        cursor.execute(
+            """
+            INSERT INTO users (name, email, password, google_id, profile_pic)
+            VALUES (%s, %s, NULL, %s, %s)
+            """,
+            (name, email, google_id, profile_pic),
+        )
+        conn.commit()
+        new_user_id = cursor.lastrowid
+        user = User(
+            user_id=new_user_id,
+            name=name,
+            email=email,
+            google_id=google_id,
+            profile_pic=profile_pic,
+            has_password=False,
+        )
+        login_user(user)
+        flash(f"Account created with Google! Welcome, {user.name}.", "success")
+        return redirect(url_for("dashboard"))
+    except (RuntimeError, Error):
+        if conn is not None:
+            conn.rollback()
+        flash("Database error during Google sign-in. Please try again.", "error")
+        return redirect(url_for("login"))
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None and conn.is_connected():
+            conn.close()
 
 
 @app.route("/logout", methods=["POST"])
@@ -1900,8 +2102,8 @@ def change_password():
     new_password = request.form.get("new_password", "")
     confirm_password = request.form.get("confirm_password", "")
 
-    if not current_password or not new_password or not confirm_password:
-        flash("All password fields are required.", "error")
+    if not new_password or not confirm_password:
+        flash("New password and confirmation are required.", "error")
         return redirect(url_for("profile"))
     if len(new_password) < 6:
         flash("New password must be at least 6 characters long.", "error")
@@ -1920,13 +2122,20 @@ def change_password():
             (user_id,),
         )
         row = cursor.fetchone()
-        if not row or not check_password_hash(row["password"], current_password):
-            flash("Current password is incorrect.", "error")
+        if not row:
+            flash("User account not found.", "error")
             return redirect(url_for("profile"))
 
-        if check_password_hash(row["password"], new_password):
-            flash("New password must be different from your current password.", "error")
-            return redirect(url_for("profile"))
+        if row["password"] is not None:
+            if not current_password:
+                flash("Current password is required.", "error")
+                return redirect(url_for("profile"))
+            if not check_password_hash(row["password"], current_password):
+                flash("Current password is incorrect.", "error")
+                return redirect(url_for("profile"))
+            if check_password_hash(row["password"], new_password):
+                flash("New password must be different from your current password.", "error")
+                return redirect(url_for("profile"))
 
         new_hash = generate_password_hash(new_password)
         cursor.execute(
@@ -1934,7 +2143,10 @@ def change_password():
             (new_hash, user_id),
         )
         conn.commit()
-        flash("Password changed successfully.", "success")
+        if row["password"] is None:
+            flash("Password set! You can now log in with email or Google.", "success")
+        else:
+            flash("Password changed successfully.", "success")
     except (RuntimeError, Error):
         if conn is not None:
             conn.rollback()

@@ -1,5 +1,34 @@
 # Student Expense Manager — Project Plan
+# Student Expense Manager — Final Project Plan (MySQL + Google Login + PythonAnywhere)
 
+## 1. Overview
+A full-stack web application for students to track daily expenses, income, monthly budgets, and person-wise lending/borrowing transactions.
+
+## 2. Technology Stack
+- **Backend:** Python, Flask, Flask-Login, Werkzeug, Authlib (Google OAuth 2.0), python-dotenv
+- **Database:** MySQL (`mysql-connector-python`)
+- **Frontend:** HTML5, CSS3, JavaScript (Vanilla), Chart.js
+- **Hosting:** PythonAnywhere (Free Flask + MySQL hosting)
+- **Currency:** INR (`₹`)
+
+## 3. Core Engineering & Accounting Rules (Strict)
+1. **User Isolation:** Every query for `people`, `transactions`, and `budgets` MUST filter by the logged-in user's `user_id`.
+2. **Security:** Hash local passwords with Werkzeug. Use parameterized SQL queries (`%s`) everywhere. Load all secrets and DB credentials from `.env`.
+3. **Accounting Separation:**
+   - **Ordinary Income:** `Income` only.
+   - **Ordinary Expenses:** `Expense` only.
+   - **Person-Wise Lending/Borrowing:** `Money Given`, `Money Received`, `Loan Repayment Given`, and `Loan Repayment Received` MUST NOT be counted as ordinary `Expense` or `Income` in spending reports or monthly budgets.
+   - **Person Balance Logic:** Clearly show total given, total received, and remaining balance (positive = they owe you, negative = you owe them, zero = settled).
+
+## 4. Environment Variables (`.env`)
+```env
+SECRET_KEY=your_random_secret_key
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=student_expense_manager
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
 ## 1. Overview
 A full-stack web application for students to track daily expenses, income, monthly budgets, and person-wise lending/borrowing transactions.
 

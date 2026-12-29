@@ -1,16 +1,19 @@
 """MySQL database connection helper for Student Expense Manager.
 
-Loads connection settings from environment variables (via .env).
-Never hardcode database credentials in this file.
+Loads configuration from .env inside the project root (works both locally
+and under PythonAnywhere WSGI regardless of current working directory).
+Never hardcode database credentials or OAuth secrets in this file.
 """
 
 import os
+from pathlib import Path
 
 import mysql.connector
 from dotenv import load_dotenv
 from mysql.connector import Error
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
 
 def _get_required_env(name: str) -> str:
@@ -24,13 +27,22 @@ def _get_required_env(name: str) -> str:
     return value
 
 
+def get_app_secrets() -> dict:
+    """Read Flask secret key and Google OAuth credentials from environment variables."""
+    return {
+        "SECRET_KEY": os.getenv("SECRET_KEY", ""),
+        "GOOGLE_CLIENT_ID": os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+        "GOOGLE_CLIENT_SECRET": os.getenv("GOOGLE_CLIENT_SECRET", "").strip(),
+    }
+
+
 def get_db_connection():
     """Create and return a new MySQL database connection.
 
-    Reads DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, and DB_NAME from the environment.
+    Reads DB_HOST, DB_PORT (default 3306), DB_USER, DB_PASSWORD, and DB_NAME from .env.
     """
     host = _get_required_env("DB_HOST")
-    port_raw = os.getenv("DB_PORT", "3306")
+    port_raw = os.getenv("DB_PORT", "3306").strip() or "3306"
     user = _get_required_env("DB_USER")
     password = os.getenv("DB_PASSWORD")
     database = _get_required_env("DB_NAME")

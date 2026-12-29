@@ -88,24 +88,32 @@
         </div>
 
         <div class="card">
-            <h2 class="section-title">Change Password</h2>
-            <p class="section-subtitle">Verify your current password before setting a new one.</p>
+            <h2 class="section-title">{% if current_user.has_password %}Change Password{% else %}Set Password{% endif %}</h2>
+            <p class="section-subtitle">
+                {% if current_user.has_password %}
+                    Verify your current password before setting a new one.
+                {% else %}
+                    You currently sign in with Google. Set a password if you also want email/password login.
+                {% endif %}
+            </p>
             <form method="POST" action="{{ url_for('change_password') }}" novalidate>
-                <div class="form-group">
-                    <label for="current_password" class="form-label">Current password <span class="req">*</span></label>
-                    <div class="password-field">
-                        <input
-                            type="password"
-                            id="current_password"
-                            name="current_password"
-                            class="form-input"
-                            placeholder="Enter current password"
-                            autocomplete="current-password"
-                            required
-                        >
-                        <button type="button" class="toggle-password" data-toggle-password="current_password" aria-label="Show password">Show</button>
+                {% if current_user.has_password %}
+                    <div class="form-group">
+                        <label for="current_password" class="form-label">Current password <span class="req">*</span></label>
+                        <div class="password-field">
+                            <input
+                                type="password"
+                                id="current_password"
+                                name="current_password"
+                                class="form-input"
+                                placeholder="Enter current password"
+                                autocomplete="current-password"
+                                required
+                            >
+                            <button type="button" class="toggle-password" data-toggle-password="current_password" aria-label="Show password">Show</button>
+                        </div>
                     </div>
-                </div>
+                {% endif %}
                 <div class="form-group">
                     <label for="new_password" class="form-label">New password <span class="req">*</span></label>
                     <div class="password-field">
