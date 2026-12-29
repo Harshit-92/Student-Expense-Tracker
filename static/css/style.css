@@ -39,6 +39,8 @@ body {
     color: var(--text);
     line-height: 1.5;
     min-height: 100vh;
+    display: flex;
+    flex-direction: column;
 }
 
 a {
@@ -54,11 +56,11 @@ a:hover {
 
 /* Auth Layout */
 .auth-page {
-    min-height: 100vh;
+    flex: 1 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 2rem 1rem;
+    padding: 2rem 1rem 1.5rem;
     background:
         radial-gradient(circle at 15% 20%, rgba(79, 70, 229, 0.08), transparent 45%),
         radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.08), transparent 45%),
@@ -512,7 +514,9 @@ a:hover {
 
 .app-main {
     max-width: 1220px;
-    margin: 1.75rem auto 3rem;
+    width: 100%;
+    flex: 1 0 auto;
+    margin: 1.75rem auto 2rem;
     padding: 0 1.25rem;
 }
 
@@ -1467,6 +1471,105 @@ a:hover {
     color: #b45309;
     font-style: normal;
     font-weight: 500;
+}
+
+/* Aesthetic Floating Glass Footer Credit */
+.site-footer {
+    margin-top: auto;
+    padding: 0.9rem 1rem 1.35rem;
+    display: flex;
+    justify-content: center;
+    background: transparent;
+}
+
+.footer-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    padding: 0.42rem 0.95rem 0.42rem 0.48rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 6px 22px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.03);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    letter-spacing: 0.01em;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.footer-pill:hover {
+    border-color: rgba(199, 210, 254, 0.95);
+    box-shadow: 0 10px 28px rgba(79, 70, 229, 0.1), 0 2px 4px rgba(15, 23, 42, 0.04);
+    transform: translateY(-1px);
+}
+
+.footer-monogram {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #4f46e5, #10b981);
+    color: #ffffff;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+    flex-shrink: 0;
+}
+
+.footer-credit {
+    white-space: nowrap;
+}
+
+.footer-author {
+    font-weight: 700;
+    background: linear-gradient(135deg, #1e293b 0%, #4f46e5 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.footer-divider {
+    width: 1px;
+    height: 13px;
+    background: #cbd5e1;
+    flex-shrink: 0;
+}
+
+.footer-email {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.footer-email:hover {
+    color: var(--primary);
+    background: var(--primary-soft);
+    text-decoration: none;
+}
+
+@media (max-width: 520px) {
+    .footer-pill {
+        border-radius: 16px;
+        padding: 0.55rem 0.9rem;
+        gap: 0.3rem 0.5rem;
+    }
+
+    .footer-divider {
+        display: none;
+    }
 }
 
 @media (max-width: 560px) {
