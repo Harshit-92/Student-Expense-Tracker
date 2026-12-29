@@ -5,3 +5,4 @@ Werkzeug
 Authlib
 requests
 python-dotenv
+gunicorn
