@@ -34,7 +34,7 @@ from mysql.connector import Error, IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from database import get_db_connection
+from database import get_db_connection, init_db
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -42,6 +42,14 @@ load_dotenv(BASE_DIR / ".env")
 secret_key = os.getenv("SECRET_KEY")
 if not secret_key:
     raise RuntimeError("Missing required environment variable 'SECRET_KEY' in .env.")
+
+# Automatically create database/tables from schema.sql on startup (idempotent)
+if os.getenv("AUTO_INIT_DB", "true").strip().lower() not in ("0", "false", "no", "off"):
+    try:
+        init_db()
+        print("[DB] Schema verified/initialized successfully.")
+    except RuntimeError as _db_err:
+        print(f"[DB] Auto-init warning: {_db_err}")
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = secret_key

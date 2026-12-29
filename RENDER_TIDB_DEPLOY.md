@@ -16,19 +16,12 @@
      - **Port**: `4000`
      - **User** (e.g. `3xYzAbC.root`)
      - **Password** (the generated password)
-5. Create the database & tables directly in TiDB Cloud's browser **SQL Editor**:
-   - Click **SQL Editor** in the left menu.
-   - First run:
-     ```sql
-     CREATE DATABASE IF NOT EXISTS student_expense_manager;
-     USE student_expense_manager;
-     ```
-   - Then paste the entire contents of **`schema.sql`** and click **Run**.
-   - Verify with:
-     ```sql
-     SHOW TABLES;
-     ```
-     Expected: `budgets`, `categories`, `people`, `transactions`, `users`.
+5. *(Optional — now automatic!)* `app.py` automatically creates `student_expense_manager` and runs `schema.sql` (`CREATE TABLE IF NOT EXISTS`) on startup. If you ever want to run it manually in TiDB Cloud's **SQL Editor**, run:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS student_expense_manager;
+   USE student_expense_manager;
+   ```
+   Then paste `schema.sql` and click **Run** (expected tables: `budgets`, `categories`, `people`, `transactions`, `users`).
 
 ---
 
