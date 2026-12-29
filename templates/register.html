@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Register — Student Expense Manager{% endblock %}
+
+{% block body %}
+<main class="auth-page">
+    <section class="auth-container">
+        <header class="brand-header">
+            <div class="brand-logo" aria-hidden="true">&#8377;</div>
+            <h1 class="brand-title">Student Expense Manager</h1>
+            <p class="brand-subtitle">Create your account to start tracking in INR (&#8377;).</p>
+        </header>
+
+        <div class="auth-card">
+            <h2 class="card-title">Create your account</h2>
+            <p class="card-subtitle">Your data stays private and isolated to your account.</p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack" role="alert">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('register') }}" novalidate>
+                <div class="form-group">
+                    <label for="name" class="form-label">Full name</label>
+                    <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        class="form-input"
+                        placeholder="e.g. Aarav Sharma"
+                        value="{{ form_data.name if form_data else '' }}"
+                        autocomplete="name"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="email" class="form-label">Email address</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        class="form-input"
+                        placeholder="you@university.edu"
+                        value="{{ form_data.email if form_data else '' }}"
+                        autocomplete="email"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="password-field">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            class="form-input"
+                            placeholder="At least 6 characters"
+                            autocomplete="new-password"
+                            minlength="6"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="toggle-password"
+                            data-toggle-password="password"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
+                    <span class="field-hint">Use at least 6 characters.</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm_password" class="form-label">Confirm password</label>
+                    <div class="password-field">
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            class="form-input"
+                            placeholder="Re-enter your password"
+                            autocomplete="new-password"
+                            minlength="6"
+                            required
+                        >
+                        <button
+                            type="button"
+                            class="toggle-password"
+                            data-toggle-password="confirm_password"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-full">Create account</button>
+            </form>
+
+            <div class="auth-footer">
+                Already have an account?
+                <a href="{{ url_for('login') }}">Log in</a>
+            </div>
+        </div>
+    </section>
+</main>
+{% endblock %}

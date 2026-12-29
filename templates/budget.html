@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Monthly Budget — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Monthly Budget</h1>
+            <p class="page-subtitle">Set a monthly spending limit. Only ordinary <strong>Expense</strong> entries count toward your budget (loans and repayments are excluded).</p>
+        </div>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    {% if budget_status and budget_status.exceeded %}
+        <section class="budget-banner budget-banner-danger" role="alert">
+            <div class="budget-banner-content">
+                <strong>Budget Exceeded for {{ budget_status.month_label }}!</strong>
+                <span>
+                    Ordinary expenses (<strong>{{ budget_status.spent | inr }}</strong>) exceed your
+                    <strong>{{ budget_status.budget_amount | inr }}</strong> limit by
+                    <strong>{{ (budget_status.spent - budget_status.budget_amount) | inr }}</strong>.
+                </span>
+            </div>
+        </section>
+    {% elif budget_status and budget_status.near_limit %}
+        <section class="budget-banner budget-banner-warn" role="status">
+            <div class="budget-banner-content">
+                <strong>Approaching Budget Limit for {{ budget_status.month_label }}</strong>
+                <span>
+                    You've used <strong>{{ budget_status.percent_used }}%</strong> of your monthly spending limit.
+                </span>
+            </div>
+        </section>
+    {% endif %}
+
+    <!-- Selected Month Overview Cards -->
+    {% if budget_status %}
+        <section class="stats-grid stats-grid-3" aria-label="Selected month budget overview">
+            <div class="stat-card">
+                <span class="stat-label">Monthly Budget</span>
+                <span class="stat-value">
+                    {% if budget_status.budget_amount %}{{ budget_status.budget_amount | inr }}{% else %}Not set{% endif %}
+                </span>
+                <span class="stat-meta">{{ budget_status.month_label }}</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Total Expenses</span>
+                <span class="stat-value text-expense">{{ budget_status.spent | inr }}</span>
+                <span class="stat-meta">Ordinary Expense only</span>
+            </div>
+            <div class="stat-card {% if budget_status.budget_amount %}{% if budget_status.exceeded %}stat-card-negative{% else %}stat-card-positive{% endif %}{% endif %}">
+                <span class="stat-label">Remaining Budget</span>
+                <span class="stat-value {% if budget_status.budget_amount %}{% if budget_status.exceeded %}text-expense{% else %}text-income{% endif %}{% endif %}">
+                    {% if budget_status.remaining is not none %}{{ budget_status.remaining | inr }}{% else %}&mdash;{% endif %}
+                </span>
+                <span class="stat-meta">
+                    {% if budget_status.budget_amount %}
+                        {% if budget_status.exceeded %}Exceeded ({{ budget_status.percent_used }}% used){% else %}{{ budget_status.percent_used }}% used{% endif %}
+                    {% else %}
+                        Set a limit below
+                    {% endif %}
+                </span>
+            </div>
+        </section>
+
+        {% if budget_status.budget_amount %}
+            <section class="card">
+                <div class="budget-inline-row">
+                    <span><strong>{{ budget_status.month_label }}</strong> Spending Progress</span>
+                    <span class="{% if budget_status.exceeded %}text-expense{% else %}text-income{% endif %} font-semibold">{{ budget_status.percent_used }}%</span>
+                </div>
+                <div class="progress-track progress-track-lg" role="progressbar" aria-valuenow="{{ [budget_status.percent_used, 100] | min }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-fill {% if budget_status.exceeded %}progress-danger{% elif budget_status.near_limit %}progress-warn{% else %}progress-ok{% endif %}" style="width: {{ [budget_status.percent_used, 100] | min }}%;"></div>
+                </div>
+            </section>
+        {% endif %}
+    {% endif %}
+
+    <div class="two-col-layout">
+        <!-- Set / Update Budget Form -->
+        <section class="card">
+            <h2 class="section-title">Set or Update Budget</h2>
+            <p class="section-subtitle">Choose a month and enter your maximum ordinary spending limit in INR (&#8377;).</p>
+            <form method="POST" action="{{ url_for('budget') }}" novalidate>
+                <div class="form-group">
+                    <label for="month" class="form-label">Month <span class="req">*</span></label>
+                    <select id="month" name="month" class="form-input" required>
+                        {% for num, name in month_options %}
+                            <option value="{{ num }}" {% if num == selected_month %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="year" class="form-label">Year <span class="req">*</span></label>
+                    <select id="year" name="year" class="form-input" required>
+                        {% for yr in year_options %}
+                            <option value="{{ yr }}" {% if yr == selected_year %}selected{% endif %}>{{ yr }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="budget_amount" class="form-label">Budget Limit (&#8377;) <span class="req">*</span></label>
+                    <input
+                        type="number"
+                        id="budget_amount"
+                        name="budget_amount"
+                        class="form-input"
+                        placeholder="e.g. 5000.00"
+                        step="0.01"
+                        min="0.01"
+                        max="99999999.99"
+                        value="{% if budget_status and budget_status.budget_amount %}{{ '%.2f' % budget_status.budget_amount }}{% endif %}"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-full">Save Monthly Budget</button>
+            </form>
+        </section>
+
+        <!-- Saved Budgets Table -->
+        <section class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Saved Monthly Budgets</h2>
+            </div>
+            {% if all_budgets %}
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th class="text-right">Budget</th>
+                                <th class="text-right">Expenses</th>
+                                <th class="text-right">Remaining</th>
+                                <th class="text-right">Status</th>
+                                <th class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in all_budgets %}
+                                <tr>
+                                    <td class="nowrap"><strong>{{ b.label }}</strong></td>
+                                    <td class="text-right nowrap">{{ b.budget_amount | inr }}</td>
+                                    <td class="text-right nowrap text-expense">{{ b.spent | inr }}</td>
+                                    <td class="text-right nowrap {% if b.exceeded %}text-expense{% else %}text-income{% endif %}">
+                                        {{ b.remaining | inr }}
+                                    </td>
+                                    <td class="text-right nowrap">
+                                        {% if b.exceeded %}
+                                            <span class="balance-pill balance-negative">Exceeded</span>
+                                        {% else %}
+                                            <span class="balance-pill balance-positive">On Track</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-right nowrap actions-cell">
+                                        <a href="{{ url_for('budget', month=b.month, year=b.year) }}" class="btn btn-outline btn-xs">Edit</a>
+                                        <form
+                                            method="POST"
+                                            action="{{ url_for('delete_budget', budget_id=b.budget_id) }}"
+                                            class="inline-form"
+                                            data-confirm="Remove the budget for {{ b.label }}?"
+                                        >
+                                            <button type="submit" class="btn btn-danger-outline btn-xs">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <h3>No budgets saved yet</h3>
+                    <p>Set your first monthly spending limit using the form on the left.</p>
+                </div>
+            {% endif %}
+        </section>
+    </div>
+</main>
+{% endblock %}

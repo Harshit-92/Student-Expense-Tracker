@@ -1,0 +1,43 @@
+<header class="navbar">
+    <div class="navbar-inner">
+        <a href="{{ url_for('dashboard') }}" class="navbar-brand">
+            <span class="navbar-logo" aria-hidden="true">&#8377;</span>
+            <span class="navbar-brand-text">Student Expense Manager</span>
+        </a>
+
+        <button
+            type="button"
+            class="nav-toggle"
+            data-nav-toggle
+            aria-controls="primary-nav-panel"
+            aria-expanded="false"
+            aria-label="Toggle navigation menu"
+        >
+            <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-bar"></span>
+        </button>
+
+        <div class="navbar-panel" id="primary-nav-panel">
+            <nav class="nav-links" aria-label="Primary navigation">
+                <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('add_transaction') }}" class="nav-link {% if request.endpoint == 'add_transaction' %}active{% endif %}">Add</a>
+                <a href="{{ url_for('transactions') }}" class="nav-link {% if request.endpoint in ('transactions', 'edit_transaction') %}active{% endif %}">Transactions</a>
+                <a href="{{ url_for('people') }}" class="nav-link {% if request.endpoint in ('people', 'person_details') %}active{% endif %}">People</a>
+                <a href="{{ url_for('reports') }}" class="nav-link {% if request.endpoint == 'reports' %}active{% endif %}">Reports</a>
+                <a href="{{ url_for('budget') }}" class="nav-link {% if request.endpoint == 'budget' %}active{% endif %}">Budget</a>
+                <a href="{{ url_for('profile') }}" class="nav-link {% if request.endpoint == 'profile' %}active{% endif %}">Profile</a>
+            </nav>
+
+            <div class="navbar-actions">
+                <a href="{{ url_for('profile') }}" class="user-pill" title="Open profile &amp; settings">
+                    <span class="user-avatar" aria-hidden="true">{{ current_user.name[:1] | upper }}</span>
+                    <span class="user-name">{{ current_user.name }}</span>
+                </a>
+                <form method="POST" action="{{ url_for('logout') }}" class="inline-form">
+                    <button type="submit" class="btn btn-outline btn-sm">Log out</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}{{ person.name }} — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <a href="{{ url_for('people') }}" class="breadcrumb-link">&larr; Back to People</a>
+            <h1 class="page-title">{{ person.name }}</h1>
+            <p class="page-subtitle">
+                {% if person.phone %}{{ person.phone }} &bull; {% endif %}
+                Person-wise lending/borrowing ledger (ordinary Income/Expense entries are shown below but excluded from balance).
+            </p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('add_transaction', person_id=person.person_id) }}" class="btn btn-primary">+ Add Transaction</a>
+            <form
+                method="POST"
+                action="{{ url_for('delete_person', person_id=person.person_id) }}"
+                class="inline-form"
+                data-confirm="Delete {{ person.name }}?{% if history %} {{ history | length }} linked transaction(s) will be kept in your ledger with person set to '—'.{% endif %}"
+            >
+                <button type="submit" class="btn btn-danger-outline">Delete Person</button>
+            </form>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Edit Person Details -->
+    <section class="card compact-card">
+        <form method="POST" action="{{ url_for('edit_person', person_id=person.person_id) }}" class="inline-edit-person-form" novalidate>
+            <div class="filter-group">
+                <label for="edit_person_name" class="form-label">Name</label>
+                <input type="text" id="edit_person_name" name="name" class="form-input form-input-sm" value="{{ person.name }}" maxlength="100" required>
+            </div>
+            <div class="filter-group">
+                <label for="edit_person_phone" class="form-label">Phone</label>
+                <input type="text" id="edit_person_phone" name="phone" class="form-input form-input-sm" value="{{ person.phone or '' }}" maxlength="15" placeholder="Optional">
+            </div>
+            <button type="submit" class="btn btn-outline btn-sm">Update Details</button>
+        </form>
+    </section>
+
+    <!-- Person Balance Summary -->
+    <section class="stats-grid" aria-label="Person balance summary">
+        <div class="stat-card">
+            <span class="stat-label">Total Money Given</span>
+            <span class="stat-value">{{ totals.total_given | inr }}</span>
+            <span class="stat-meta">Lent {{ totals.money_given | inr }} &bull; Repaid {{ totals.repayment_given | inr }}</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Total Money Received</span>
+            <span class="stat-value">{{ totals.total_received | inr }}</span>
+            <span class="stat-meta">Borrowed {{ totals.money_received | inr }} &bull; Repaid back {{ totals.repayment_received | inr }}</span>
+        </div>
+        <div class="stat-card stat-card-span2 {% if totals.remaining_balance > 0 %}stat-card-positive{% elif totals.remaining_balance < 0 %}stat-card-negative{% endif %}">
+            <span class="stat-label">Remaining Balance</span>
+            <span class="stat-value {% if totals.remaining_balance > 0 %}text-income{% elif totals.remaining_balance < 0 %}text-expense{% endif %}">
+                {% if totals.remaining_balance > 0 %}
+                    {{ totals.remaining_balance | inr }}
+                {% elif totals.remaining_balance < 0 %}
+                    {{ (totals.remaining_balance * -1) | inr }}
+                {% else %}
+                    &#8377;0.00
+                {% endif %}
+            </span>
+            <span class="stat-meta">
+                {% if totals.remaining_balance > 0 %}
+                    <strong>{{ person.name }} owes you</strong> (net +{{ totals.remaining_balance | inr }})
+                {% elif totals.remaining_balance < 0 %}
+                    <strong>You owe {{ person.name }}</strong> (net {{ totals.remaining_balance | inr }})
+                {% else %}
+                    <strong>Settled</strong> &mdash; no pending lending or borrowing balance.
+                {% endif %}
+            </span>
+        </div>
+    </section>
+
+    <!-- Transaction History -->
+    <section class="card table-card">
+        <div class="card-toolbar">
+            <h2 class="section-title">Transaction History ({{ history | length }})</h2>
+        </div>
+
+        {% if history %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Category</th>
+                            <th class="text-right">Amount</th>
+                            <th>Description</th>
+                            <th class="text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in history %}
+                            <tr>
+                                <td class="nowrap">{{ t.transaction_date }}</td>
+                                <td class="nowrap">
+                                    {% set badge_class = 'badge-neutral' %}
+                                    {% if t.transaction_type == 'Income' %}
+                                        {% set badge_class = 'badge-income' %}
+                                    {% elif t.transaction_type == 'Expense' %}
+                                        {% set badge_class = 'badge-expense' %}
+                                    {% elif t.transaction_type == 'Money Given' %}
+                                        {% set badge_class = 'badge-lent' %}
+                                    {% elif t.transaction_type == 'Money Received' %}
+                                        {% set badge_class = 'badge-borrowed' %}
+                                    {% elif t.transaction_type in ('Loan Repayment Given', 'Loan Repayment Received') %}
+                                        {% set badge_class = 'badge-repayment' %}
+                                    {% endif %}
+                                    <span class="type-badge {{ badge_class }}">{{ t.transaction_type }}</span>
+                                    {% if t.transaction_type in ordinary_types %}
+                                        <span class="excluded-note">excl. from balance</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ t.category or '—' }}</td>
+                                <td class="text-right nowrap amount-cell">{{ t.amount | inr }}</td>
+                                <td class="desc-cell">{{ t.description or '—' }}</td>
+                                <td class="text-right nowrap actions-cell">
+                                    <a href="{{ url_for('edit_transaction', transaction_id=t.transaction_id) }}" class="btn btn-outline btn-xs">Edit</a>
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('delete_transaction', transaction_id=t.transaction_id) }}"
+                                        class="inline-form"
+                                        data-confirm="Delete this {{ t.transaction_type }} of {{ t.amount | inr }}?"
+                                    >
+                                        <button type="submit" class="btn btn-danger-outline btn-xs">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h3>No transactions with {{ person.name }} yet</h3>
+                <p>Add a loan, repayment, or linked transaction to start tracking history here.</p>
+                <a href="{{ url_for('add_transaction', person_id=person.person_id) }}" class="btn btn-primary">+ Add Transaction</a>
+            </div>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}

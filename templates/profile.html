@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Profile &amp; Settings — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Profile &amp; Settings</h1>
+            <p class="page-subtitle">Update your account details, change your password, and manage custom expense categories.</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('budget') }}" class="btn btn-outline">Monthly Budget</a>
+            <form method="POST" action="{{ url_for('logout') }}" class="inline-form">
+                <button type="submit" class="btn btn-danger-outline">Log out</button>
+            </form>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Account Overview Strip -->
+    <section class="stats-grid stats-grid-3" aria-label="Account summary">
+        <div class="stat-card">
+            <span class="stat-label">Transactions</span>
+            <span class="stat-value">{{ account_stats.txn_count }}</span>
+            <span class="stat-meta"><a href="{{ url_for('transactions') }}">View ledger &rarr;</a></span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">People Saved</span>
+            <span class="stat-value">{{ account_stats.people_count }}</span>
+            <span class="stat-meta"><a href="{{ url_for('people') }}">Manage people &rarr;</a></span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Monthly Budgets</span>
+            <span class="stat-value">{{ account_stats.budget_count }}</span>
+            <span class="stat-meta"><a href="{{ url_for('budget') }}">Open budget &rarr;</a></span>
+        </div>
+    </section>
+
+    <!-- Profile Info & Change Password -->
+    <section class="two-col-even section-gap">
+        <div class="card">
+            <h2 class="section-title">Account Details</h2>
+            <p class="section-subtitle">
+                Keep your name and email up to date.
+                {% if current_user.created_at %}
+                    Member since {{ current_user.created_at.strftime('%d %b %Y') }}.
+                {% endif %}
+            </p>
+            <form method="POST" action="{{ url_for('update_profile') }}" novalidate>
+                <div class="form-group">
+                    <label for="profile_name" class="form-label">Full name <span class="req">*</span></label>
+                    <input
+                        type="text"
+                        id="profile_name"
+                        name="name"
+                        class="form-input"
+                        value="{{ current_user.name }}"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+                <div class="form-group">
+                    <label for="profile_email" class="form-label">Email address <span class="req">*</span></label>
+                    <input
+                        type="email"
+                        id="profile_email"
+                        name="email"
+                        class="form-input"
+                        value="{{ current_user.email }}"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+                <button type="submit" class="btn btn-primary">Save Profile</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2 class="section-title">Change Password</h2>
+            <p class="section-subtitle">Verify your current password before setting a new one.</p>
+            <form method="POST" action="{{ url_for('change_password') }}" novalidate>
+                <div class="form-group">
+                    <label for="current_password" class="form-label">Current password <span class="req">*</span></label>
+                    <div class="password-field">
+                        <input
+                            type="password"
+                            id="current_password"
+                            name="current_password"
+                            class="form-input"
+                            placeholder="Enter current password"
+                            autocomplete="current-password"
+                            required
+                        >
+                        <button type="button" class="toggle-password" data-toggle-password="current_password" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="new_password" class="form-label">New password <span class="req">*</span></label>
+                    <div class="password-field">
+                        <input
+                            type="password"
+                            id="new_password"
+                            name="new_password"
+                            class="form-input"
+                            placeholder="At least 6 characters"
+                            autocomplete="new-password"
+                            minlength="6"
+                            required
+                        >
+                        <button type="button" class="toggle-password" data-toggle-password="new_password" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="confirm_password" class="form-label">Confirm new password <span class="req">*</span></label>
+                    <div class="password-field">
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            class="form-input"
+                            placeholder="Re-enter new password"
+                            autocomplete="new-password"
+                            minlength="6"
+                            required
+                        >
+                        <button type="button" class="toggle-password" data-toggle-password="confirm_password" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Update Password</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- Custom Expense Categories -->
+    <section class="card">
+        <div class="category-header-row">
+            <div>
+                <h2 class="section-title">Manage Expense Categories</h2>
+                <p class="section-subtitle">Custom categories appear in the category dropdown when adding or editing transactions.</p>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ url_for('add_category') }}" class="inline-category-form" novalidate>
+            <input
+                type="text"
+                id="category_name"
+                name="category_name"
+                class="form-input"
+                placeholder="e.g. Lab Equipment, Laundry, Gym"
+                maxlength="50"
+                required
+            >
+            <button type="submit" class="btn btn-primary">+ Add Category</button>
+        </form>
+
+        <div class="category-subsection">
+            <h3 class="subsection-label">Your Custom Categories ({{ custom_categories | length }})</h3>
+            {% if custom_categories %}
+                <ul class="pill-list" aria-label="Custom categories">
+                    {% for cat in custom_categories %}
+                        <li class="category-pill category-pill-custom">
+                            <span>{{ cat.name }}</span>
+                            <form
+                                method="POST"
+                                action="{{ url_for('delete_category', category_id=cat.category_id) }}"
+                                class="inline-form"
+                                data-confirm="Remove custom category '{{ cat.name }}'?"
+                            >
+                                <button type="submit" class="pill-remove" aria-label="Delete {{ cat.name }}">&times;</button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="muted-note">No custom categories added yet.</p>
+            {% endif %}
+        </div>
+
+        <div class="category-subsection">
+            <h3 class="subsection-label">Built-in Categories</h3>
+            <ul class="pill-list" aria-label="Built-in categories">
+                {% for cat in default_categories %}
+                    <li class="category-pill">{{ cat }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </section>
+
+    <!-- Quick Links -->
+    <section class="card quick-links-card">
+        <h2 class="section-title">Quick Shortcuts</h2>
+        <div class="quick-actions">
+            <a href="{{ url_for('budget') }}" class="btn btn-outline">Monthly Budget</a>
+            <a href="{{ url_for('reports') }}" class="btn btn-outline">Reports &amp; Analytics</a>
+            <a href="{{ url_for('add_transaction') }}" class="btn btn-outline">+ Add Transaction</a>
+            <a href="{{ url_for('people') }}" class="btn btn-outline">People &amp; Balances</a>
+        </div>
+    </section>
+</main>
+{% endblock %}

@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-subtitle">Welcome back, {{ current_user.name }}. Ordinary Income &amp; Expenses are tracked separately from lending and borrowing.</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('budget') }}" class="btn btn-outline">Manage Budget</a>
+            <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Monthly Budget Warning Banner -->
+    {% if budget_status.exceeded %}
+        <section class="budget-banner budget-banner-danger" role="alert">
+            <div class="budget-banner-content">
+                <strong>Monthly Budget Exceeded!</strong>
+                <span>
+                    Your ordinary expenses for {{ budget_status.month_label }} are
+                    <strong>{{ budget_status.spent | inr }}</strong>, which exceeds your budget of
+                    <strong>{{ budget_status.budget_amount | inr }}</strong> by
+                    <strong>{{ (budget_status.spent - budget_status.budget_amount) | inr }}</strong>
+                    ({{ budget_status.percent_used }}% used). Lending/borrowing entries are excluded.
+                </span>
+            </div>
+            <a href="{{ url_for('budget', month=budget_status.month, year=budget_status.year) }}" class="btn btn-danger-outline btn-sm">Review Budget</a>
+        </section>
+    {% elif budget_status.near_limit %}
+        <section class="budget-banner budget-banner-warn" role="status">
+            <div class="budget-banner-content">
+                <strong>Approaching Monthly Budget</strong>
+                <span>
+                    You've spent <strong>{{ budget_status.spent | inr }}</strong> of
+                    <strong>{{ budget_status.budget_amount | inr }}</strong> ({{ budget_status.percent_used }}%) for {{ budget_status.month_label }}.
+                    Remaining: <strong>{{ budget_status.remaining | inr }}</strong>.
+                </span>
+            </div>
+            <a href="{{ url_for('budget', month=budget_status.month, year=budget_status.year) }}" class="btn btn-outline btn-sm">View Budget</a>
+        </section>
+    {% endif %}
+
+    <!-- 5 Summary Cards -->
+    <section class="stats-grid stats-grid-5" aria-label="Financial summary">
+        <div class="stat-card">
+            <span class="stat-label">Total Income</span>
+            <span class="stat-value text-income">{{ summary.total_income | inr }}</span>
+            <span class="stat-meta">Ordinary Income only</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Total Expenses</span>
+            <span class="stat-value text-expense">{{ summary.total_expenses | inr }}</span>
+            <span class="stat-meta">Ordinary Expense only</span>
+        </div>
+        <div class="stat-card stat-card-muted">
+            <span class="stat-label">Money Given</span>
+            <span class="stat-value text-lent">{{ summary.money_given | inr }}</span>
+            <span class="stat-meta">
+                {% if summary.repayment_given > 0 %}
+                    + {{ summary.repayment_given | inr }} repaid
+                {% else %}
+                    Lent to people
+                {% endif %}
+            </span>
+        </div>
+        <div class="stat-card stat-card-muted">
+            <span class="stat-label">Money Received Back</span>
+            <span class="stat-value text-repayment">{{ summary.repayment_received | inr }}</span>
+            <span class="stat-meta">
+                {% if summary.money_received > 0 %}
+                    Borrowed: {{ summary.money_received | inr }}
+                {% else %}
+                    Loan repayments received
+                {% endif %}
+            </span>
+        </div>
+        <div class="stat-card {% if summary.net_balance > 0 %}stat-card-positive{% elif summary.net_balance < 0 %}stat-card-negative{% endif %}">
+            <span class="stat-label">Net Balance</span>
+            <span class="stat-value {% if summary.net_balance > 0 %}text-income{% elif summary.net_balance < 0 %}text-expense{% endif %}">
+                {{ summary.net_balance | inr }}
+            </span>
+            <span class="stat-meta">Income &minus; Expenses</span>
+        </div>
+    </section>
+
+    <!-- Highlight Widgets Row -->
+    <section class="two-col-even">
+        <div class="card widget-card">
+            <div class="widget-label">Highest Spending Category</div>
+            {% if highest_category %}
+                <div class="widget-highlight">{{ highest_category.category }}</div>
+                <div class="widget-meta">
+                    <strong class="text-expense">{{ highest_category.amount | inr }}</strong>
+                    &bull; {{ highest_category.share }}% of total ordinary expenses
+                </div>
+            {% else %}
+                <div class="widget-empty">No ordinary expenses recorded yet.</div>
+            {% endif %}
+        </div>
+
+        <div class="card widget-card">
+            <div class="widget-label">Monthly Budget ({{ budget_status.month_label }})</div>
+            {% if budget_status.budget_amount %}
+                <div class="budget-inline-row">
+                    <span>Spent <strong>{{ budget_status.spent | inr }}</strong> of <strong>{{ budget_status.budget_amount | inr }}</strong></span>
+                    <span class="{% if budget_status.exceeded %}text-expense{% else %}text-income{% endif %} font-semibold">{{ budget_status.percent_used }}%</span>
+                </div>
+                <div class="progress-track" role="progressbar" aria-valuenow="{{ [budget_status.percent_used, 100] | min }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-fill {% if budget_status.exceeded %}progress-danger{% elif budget_status.near_limit %}progress-warn{% else %}progress-ok{% endif %}" style="width: {{ [budget_status.percent_used, 100] | min }}%;"></div>
+                </div>
+                <div class="widget-meta">
+                    {% if budget_status.exceeded %}
+                        Over budget by <strong class="text-expense">{{ (budget_status.spent - budget_status.budget_amount) | inr }}</strong>
+                    {% else %}
+                        Remaining: <strong class="text-income">{{ budget_status.remaining | inr }}</strong>
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="widget-empty">
+                    No budget set for {{ budget_status.month_label }}.
+                    <a href="{{ url_for('budget') }}">Set a monthly limit &rarr;</a>
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Charts Row (Chart.js) -->
+    <section class="charts-grid">
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Monthly Expense Trend</h2>
+                <span class="chart-tag">Last 6 months &bull; Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="dashboardMonthlyChart" aria-label="Monthly expense trend chart"></canvas>
+            </div>
+        </div>
+
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Category-wise Expenses</h2>
+                <span class="chart-tag">Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="dashboardCategoryChart" aria-label="Category-wise expense breakdown chart"></canvas>
+            </div>
+            {% if not chart_data.category_labels %}
+                <p class="chart-empty-note">Add an ordinary Expense to see category breakdown.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Recent Transactions -->
+    <section class="card table-card">
+        <div class="card-toolbar">
+            <h2 class="section-title">Recent Transactions</h2>
+            <a href="{{ url_for('transactions') }}" class="btn btn-outline btn-xs">View All</a>
+        </div>
+        {% if recent_transactions %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Person</th>
+                            <th>Type</th>
+                            <th>Category</th>
+                            <th class="text-right">Amount</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in recent_transactions %}
+                            <tr>
+                                <td class="nowrap">{{ t.transaction_date }}</td>
+                                <td>
+                                    {% if t.person_id and t.person_name %}
+                                        <a href="{{ url_for('person_details', person_id=t.person_id) }}">{{ t.person_name }}</a>
+                                    {% else %}
+                                        &mdash;
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {% set badge_class = 'badge-neutral' %}
+                                    {% if t.transaction_type == 'Income' %}
+                                        {% set badge_class = 'badge-income' %}
+                                    {% elif t.transaction_type == 'Expense' %}
+                                        {% set badge_class = 'badge-expense' %}
+                                    {% elif t.transaction_type == 'Money Given' %}
+                                        {% set badge_class = 'badge-lent' %}
+                                    {% elif t.transaction_type == 'Money Received' %}
+                                        {% set badge_class = 'badge-borrowed' %}
+                                    {% elif t.transaction_type in ('Loan Repayment Given', 'Loan Repayment Received') %}
+                                        {% set badge_class = 'badge-repayment' %}
+                                    {% endif %}
+                                    <span class="type-badge {{ badge_class }}">{{ t.transaction_type }}</span>
+                                </td>
+                                <td>{{ t.category or '—' }}</td>
+                                <td class="text-right nowrap amount-cell {% if t.transaction_type == 'Income' %}text-income{% elif t.transaction_type == 'Expense' %}text-expense{% endif %}">
+                                    {{ t.amount | inr }}
+                                </td>
+                                <td class="desc-cell">{{ t.description or '—' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h3>No transactions yet</h3>
+                <p>Record your first income, expense, or loan to populate your dashboard.</p>
+                <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+            </div>
+        {% endif %}
+    </section>
+</main>
+
+<script id="dashboard-chart-data" type="application/json">{{ chart_data | tojson }}</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

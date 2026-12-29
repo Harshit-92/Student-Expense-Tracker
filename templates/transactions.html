@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}All Transactions — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">All Transactions</h1>
+            <p class="page-subtitle">Search and filter your complete ledger. Loans and repayments are kept separate from ordinary Income &amp; Expenses.</p>
+        </div>
+        <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Summary Strip: Strict Accounting Separation -->
+    <section class="stats-grid" aria-label="Filtered transaction totals">
+        <div class="stat-card">
+            <span class="stat-label">Ordinary Income</span>
+            <span class="stat-value text-income">{{ summary.ordinary_income | inr }}</span>
+            <span class="stat-meta">Income only</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Ordinary Expenses</span>
+            <span class="stat-value text-expense">{{ summary.ordinary_expense | inr }}</span>
+            <span class="stat-meta">Expense only</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Ordinary Net</span>
+            <span class="stat-value {% if summary.ordinary_net > 0 %}text-income{% elif summary.ordinary_net < 0 %}text-expense{% endif %}">
+                {{ summary.ordinary_net | inr }}
+            </span>
+            <span class="stat-meta">Income &minus; Expenses</span>
+        </div>
+        <div class="stat-card stat-card-muted">
+            <span class="stat-label">Lending / Borrowing Flow</span>
+            <span class="stat-value stat-value-sm">Out {{ summary.lending_out | inr }} / In {{ summary.lending_in | inr }}</span>
+            <span class="stat-meta">Excluded from spending &amp; budgets</span>
+        </div>
+    </section>
+
+    <!-- Search & Filters -->
+    <section class="card filter-card">
+        <form method="GET" action="{{ url_for('transactions') }}" class="filter-form">
+            <div class="filter-group filter-search">
+                <label for="q" class="form-label">Search</label>
+                <input
+                    type="text"
+                    id="q"
+                    name="q"
+                    class="form-input"
+                    placeholder="Description, category, person..."
+                    value="{{ filters.q }}"
+                >
+            </div>
+            <div class="filter-group">
+                <label for="start_date" class="form-label">From Date</label>
+                <input type="date" id="start_date" name="start_date" class="form-input" value="{{ filters.start_date }}">
+            </div>
+            <div class="filter-group">
+                <label for="end_date" class="form-label">To Date</label>
+                <input type="date" id="end_date" name="end_date" class="form-input" value="{{ filters.end_date }}">
+            </div>
+            <div class="filter-group">
+                <label for="category" class="form-label">Category</label>
+                <select id="category" name="category" class="form-input">
+                    <option value="">All Categories</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="transaction_type" class="form-label">Type</label>
+                <select id="transaction_type" name="transaction_type" class="form-input">
+                    <option value="">All Types</option>
+                    {% for t in transaction_types %}
+                        <option value="{{ t }}" {% if filters.transaction_type == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                <a href="{{ url_for('transactions') }}" class="btn btn-outline btn-sm">Reset</a>
+            </div>
+        </form>
+    </section>
+
+    <!-- Transactions Table -->
+    <section class="card table-card">
+        {% if transactions %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Person</th>
+                            <th>Type</th>
+                            <th>Category</th>
+                            <th class="text-right">Amount</th>
+                            <th>Description</th>
+                            <th class="text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transactions %}
+                            <tr>
+                                <td class="nowrap">{{ t.transaction_date }}</td>
+                                <td>
+                                    {% if t.person_id and t.person_name %}
+                                        <a href="{{ url_for('person_details', person_id=t.person_id) }}">{{ t.person_name }}</a>
+                                    {% elif t.transaction_type in person_required_types %}
+                                        <span class="unassigned-note">&mdash; <em>Unassigned</em></span>
+                                    {% else %}
+                                        &mdash;
+                                    {% endif %}
+                                </td>
+                                <td class="nowrap">
+                                    {% set badge_class = 'badge-neutral' %}
+                                    {% if t.transaction_type == 'Income' %}
+                                        {% set badge_class = 'badge-income' %}
+                                    {% elif t.transaction_type == 'Expense' %}
+                                        {% set badge_class = 'badge-expense' %}
+                                    {% elif t.transaction_type == 'Money Given' %}
+                                        {% set badge_class = 'badge-lent' %}
+                                    {% elif t.transaction_type == 'Money Received' %}
+                                        {% set badge_class = 'badge-borrowed' %}
+                                    {% elif t.transaction_type in ('Loan Repayment Given', 'Loan Repayment Received') %}
+                                        {% set badge_class = 'badge-repayment' %}
+                                    {% endif %}
+                                    <span class="type-badge {{ badge_class }}">{{ t.transaction_type }}</span>
+                                </td>
+                                <td>{{ t.category or '—' }}</td>
+                                <td class="text-right nowrap amount-cell {% if t.transaction_type == 'Income' %}text-income{% elif t.transaction_type == 'Expense' %}text-expense{% endif %}">
+                                    {{ t.amount | inr }}
+                                </td>
+                                <td class="desc-cell">{{ t.description or '—' }}</td>
+                                <td class="text-right nowrap actions-cell">
+                                    <a href="{{ url_for('edit_transaction', transaction_id=t.transaction_id) }}" class="btn btn-outline btn-xs">Edit</a>
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('delete_transaction', transaction_id=t.transaction_id) }}"
+                                        class="inline-form"
+                                        data-confirm="Delete this {{ t.transaction_type }} of {{ t.amount | inr }}?"
+                                    >
+                                        <button type="submit" class="btn btn-danger-outline btn-xs">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-footer">
+                Showing <strong>{{ transactions | length }}</strong> transaction{% if transactions | length != 1 %}s{% endif %}.
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <h3>No transactions found</h3>
+                <p>
+                    {% if filters.q or filters.start_date or filters.end_date or filters.category or filters.transaction_type %}
+                        Try adjusting or resetting your filters to see more results.
+                    {% else %}
+                        Start by adding your first income, expense, or lending/borrowing record.
+                    {% endif %}
+                </p>
+                <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+            </div>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}

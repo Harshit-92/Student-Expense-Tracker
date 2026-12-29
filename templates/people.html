@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}People — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">People &amp; Balances</h1>
+            <p class="page-subtitle">Track money given, received, and remaining balances per person. Ordinary Income &amp; Expenses are excluded from balances.</p>
+        </div>
+        <a href="{{ url_for('add_transaction') }}" class="btn btn-primary">+ Add Transaction</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Overall Lending Summary -->
+    <section class="stats-grid stats-grid-3" aria-label="Overall person balances">
+        <div class="stat-card">
+            <span class="stat-label">Total Owed To You</span>
+            <span class="stat-value text-income">{{ totals.they_owe_you | inr }}</span>
+            <span class="stat-meta">Positive balances across people</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Total You Owe</span>
+            <span class="stat-value text-expense">{{ totals.you_owe_them | inr }}</span>
+            <span class="stat-meta">Negative balances across people</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Net Lending Position</span>
+            <span class="stat-value {% if totals.net_overall > 0 %}text-income{% elif totals.net_overall < 0 %}text-expense{% endif %}">
+                {{ totals.net_overall | inr }}
+            </span>
+            <span class="stat-meta">
+                {% if totals.net_overall > 0 %}Net receivable{% elif totals.net_overall < 0 %}Net payable{% else %}All settled{% endif %}
+            </span>
+        </div>
+    </section>
+
+    <div class="two-col-layout">
+        <!-- Add Person Card -->
+        <section class="card">
+            <h2 class="section-title">Add Person</h2>
+            <p class="section-subtitle">Save friends, roommates, or lenders to track person-wise transactions.</p>
+            <form method="POST" action="{{ url_for('people') }}" novalidate>
+                <div class="form-group">
+                    <label for="name" class="form-label">Name <span class="req">*</span></label>
+                    <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        class="form-input"
+                        placeholder="e.g. Rahul Verma"
+                        maxlength="100"
+                        required
+                    >
+                </div>
+                <div class="form-group">
+                    <label for="phone" class="form-label">Phone <span class="optional-tag">(Optional)</span></label>
+                    <input
+                        type="text"
+                        id="phone"
+                        name="phone"
+                        class="form-input"
+                        placeholder="e.g. 9876543210"
+                        maxlength="15"
+                    >
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Add Person</button>
+            </form>
+        </section>
+
+        <!-- People List Card -->
+        <section class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Your People ({{ people | length }})</h2>
+                <form method="GET" action="{{ url_for('people') }}" class="inline-search">
+                    <input
+                        type="text"
+                        name="q"
+                        class="form-input form-input-sm"
+                        placeholder="Search by name..."
+                        value="{{ search }}"
+                    >
+                    <button type="submit" class="btn btn-outline btn-sm">Search</button>
+                    {% if search %}
+                        <a href="{{ url_for('people') }}" class="btn btn-outline btn-sm">Clear</a>
+                    {% endif %}
+                </form>
+            </div>
+
+            {% if people %}
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Person</th>
+                                <th class="text-right">Total Given</th>
+                                <th class="text-right">Total Received</th>
+                                <th class="text-right">Remaining Balance</th>
+                                <th class="text-right">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in people %}
+                                <tr>
+                                    <td>
+                                        <a href="{{ url_for('person_details', person_id=p.person_id) }}" class="person-name-link">
+                                            {{ p.name }}
+                                        </a>
+                                        {% if p.phone %}
+                                            <div class="cell-sub">{{ p.phone }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-right nowrap">
+                                        {{ p.total_given | inr }}
+                                        {% if p.repayment_given > 0 %}
+                                            <div class="cell-sub">incl. {{ p.repayment_given | inr }} repaid</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-right nowrap">
+                                        {{ p.total_received | inr }}
+                                        {% if p.repayment_received > 0 %}
+                                            <div class="cell-sub">incl. {{ p.repayment_received | inr }} repaid</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-right nowrap">
+                                        {% if p.remaining_balance > 0 %}
+                                            <span class="balance-pill balance-positive">Owes you {{ p.remaining_balance | inr }}</span>
+                                        {% elif p.remaining_balance < 0 %}
+                                            <span class="balance-pill balance-negative">You owe {{ (p.remaining_balance * -1) | inr }}</span>
+                                        {% else %}
+                                            <span class="balance-pill balance-settled">Settled</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-right nowrap">
+                                        <a href="{{ url_for('person_details', person_id=p.person_id) }}" class="btn btn-outline btn-xs">View</a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <h3>No people found</h3>
+                    <p>{% if search %}No person matched "{{ search }}".{% else %}Add a person using the form to start tracking lending and borrowing.{% endif %}</p>
+                </div>
+            {% endif %}
+        </section>
+    </div>
+</main>
+{% endblock %}

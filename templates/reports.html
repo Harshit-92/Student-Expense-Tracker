@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+
+{% block title %}Reports &amp; Analytics — Student Expense Manager{% endblock %}
+
+{% block body %}
+{% include "_navbar.html" %}
+
+<main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">Reports &amp; Analytics</h1>
+            <p class="page-subtitle">Daily, weekly, monthly, yearly, category-wise, income-vs-expense, and person-wise summaries. Lending/borrowing never counts as ordinary spending or income.</p>
+        </div>
+        <form method="GET" action="{{ url_for('reports') }}" class="year-selector">
+            <label for="year" class="form-label inline-label">Year:</label>
+            <select id="year" name="year" class="form-input form-input-sm" onchange="this.form.submit()">
+                {% for yr in available_years %}
+                    <option value="{{ yr }}" {% if yr == selected_year %}selected{% endif %}>{{ yr }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-stack" role="alert">
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Yearly Income vs Expenses Summary -->
+    <section class="stats-grid stats-grid-3" aria-label="Selected year ordinary totals">
+        <div class="stat-card">
+            <span class="stat-label">{{ selected_year }} Income</span>
+            <span class="stat-value text-income">{{ ive_totals.income | inr }}</span>
+            <span class="stat-meta">Ordinary Income only</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">{{ selected_year }} Expenses</span>
+            <span class="stat-value text-expense">{{ ive_totals.expense | inr }}</span>
+            <span class="stat-meta">Ordinary Expense only</span>
+        </div>
+        <div class="stat-card {% if ive_totals.net > 0 %}stat-card-positive{% elif ive_totals.net < 0 %}stat-card-negative{% endif %}">
+            <span class="stat-label">{{ selected_year }} Net Savings</span>
+            <span class="stat-value {% if ive_totals.net > 0 %}text-income{% elif ive_totals.net < 0 %}text-expense{% endif %}">
+                {{ ive_totals.net | inr }}
+            </span>
+            <span class="stat-meta">Income &minus; Expenses</span>
+        </div>
+    </section>
+
+    <!-- Income vs Expenses & Monthly Expenses -->
+    <section class="charts-grid">
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Income vs. Expenses ({{ selected_year }})</h2>
+                <span class="chart-tag">Ordinary only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsIncomeExpenseChart" aria-label="Income vs expenses comparison chart"></canvas>
+            </div>
+        </div>
+
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Monthly Expenses ({{ selected_year }})</h2>
+                <span class="chart-tag">Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsMonthlyChart" aria-label="Monthly expenses chart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- Daily & Weekly Expenses -->
+    <section class="charts-grid">
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Daily Expenses</h2>
+                <span class="chart-tag">Last 14 days &bull; Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsDailyChart" aria-label="Daily expenses chart"></canvas>
+            </div>
+        </div>
+
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Weekly Expenses</h2>
+                <span class="chart-tag">Last 8 weeks &bull; Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsWeeklyChart" aria-label="Weekly expenses chart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- Category-wise & Yearly Expenses -->
+    <section class="charts-grid">
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Category-wise Spending ({{ selected_year }})</h2>
+                <span class="chart-tag">Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsCategoryChart" aria-label="Category-wise spending chart"></canvas>
+            </div>
+            {% if not category_rows %}
+                <p class="chart-empty-note">No ordinary expenses recorded for {{ selected_year }}.</p>
+            {% endif %}
+        </div>
+
+        <div class="card chart-card">
+            <div class="chart-header">
+                <h2 class="section-title">Yearly Expenses</h2>
+                <span class="chart-tag">All years &bull; Expense only</span>
+            </div>
+            <div class="chart-wrap">
+                <canvas id="reportsYearlyChart" aria-label="Yearly expenses chart"></canvas>
+            </div>
+            {% if not yearly_rows %}
+                <p class="chart-empty-note">No yearly spending data yet.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Breakdown Tables Row: Category & Yearly -->
+    <section class="charts-grid">
+        <div class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Category Breakdown ({{ selected_year }})</h2>
+            </div>
+            {% if category_rows %}
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th class="text-right">Transactions</th>
+                                <th class="text-right">Share</th>
+                                <th class="text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in category_rows %}
+                                <tr>
+                                    <td>{{ c.category }}</td>
+                                    <td class="text-right">{{ c.count }}</td>
+                                    <td class="text-right">{{ c.share }}%</td>
+                                    <td class="text-right amount-cell text-expense">{{ c.amount | inr }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state empty-state-compact"><p>No category data for {{ selected_year }}.</p></div>
+            {% endif %}
+        </div>
+
+        <div class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Yearly Summary</h2>
+            </div>
+            {% if yearly_rows %}
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Year</th>
+                                <th class="text-right">Income</th>
+                                <th class="text-right">Expenses</th>
+                                <th class="text-right">Net</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for y in yearly_rows %}
+                                <tr>
+                                    <td><strong>{{ y.year }}</strong></td>
+                                    <td class="text-right text-income">{{ y.income | inr }}</td>
+                                    <td class="text-right text-expense">{{ y.expense | inr }}</td>
+                                    <td class="text-right amount-cell {% if y.net > 0 %}text-income{% elif y.net < 0 %}text-expense{% endif %}">{{ y.net | inr }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state empty-state-compact"><p>No yearly income or expense data yet.</p></div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Person-wise Given vs Received -->
+    <section class="card chart-card">
+        <div class="chart-header">
+            <h2 class="section-title">Person-wise Lending / Borrowing Summary</h2>
+            <span class="chart-tag">Separate from Income &amp; Expenses</span>
+        </div>
+        <div class="chart-wrap chart-wrap-sm">
+            <canvas id="reportsPersonChart" aria-label="Person-wise money given vs received chart"></canvas>
+        </div>
+        {% if not person_rows %}
+            <p class="chart-empty-note">Add people and lending/borrowing entries to see person-wise comparisons.</p>
+        {% endif %}
+    </section>
+
+    <section class="card table-card">
+        <div class="card-toolbar">
+            <h2 class="section-title">Person-wise Totals Table</h2>
+            <a href="{{ url_for('people') }}" class="btn btn-outline btn-xs">Manage People</a>
+        </div>
+        {% if person_rows %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Person</th>
+                            <th class="text-right">Given</th>
+                            <th class="text-right">Repaid</th>
+                            <th class="text-right">Received</th>
+                            <th class="text-right">Repaid Back</th>
+                            <th class="text-right">Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in person_rows %}
+                            <tr>
+                                <td><a href="{{ url_for('person_details', person_id=p.person_id) }}" class="person-name-link">{{ p.name }}</a></td>
+                                <td class="text-right nowrap">{{ p.money_given | inr }}</td>
+                                <td class="text-right nowrap">{{ p.repayment_given | inr }}</td>
+                                <td class="text-right nowrap">{{ p.money_received | inr }}</td>
+                                <td class="text-right nowrap">{{ p.repayment_received | inr }}</td>
+                                <td class="text-right nowrap">
+                                    {% if p.remaining_balance > 0 %}
+                                        <span class="balance-pill balance-positive">Owes you {{ p.remaining_balance | inr }}</span>
+                                    {% elif p.remaining_balance < 0 %}
+                                        <span class="balance-pill balance-negative">You owe {{ (p.remaining_balance * -1) | inr }}</span>
+                                    {% else %}
+                                        <span class="balance-pill balance-settled">Settled</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state empty-state-compact"><p>No people added yet.</p></div>
+        {% endif %}
+    </section>
+
+    <!-- Weekly & Monthly Detail Tables (Compact) -->
+    <section class="charts-grid">
+        <div class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Weekly Expenses Table (Last 8 Weeks)</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Week</th>
+                            <th class="text-right">Expenses</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for w in weekly_rows %}
+                            <tr>
+                                <td>{{ w.range }}</td>
+                                <td class="text-right amount-cell {% if w.amount > 0 %}text-expense{% endif %}">{{ w.amount | inr }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card table-card">
+            <div class="card-toolbar">
+                <h2 class="section-title">Daily Expenses Table (Last 14 Days)</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th class="text-right">Expenses</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in daily_rows | reverse %}
+                            <tr>
+                                <td>{{ d.date }}</td>
+                                <td class="text-right amount-cell {% if d.amount > 0 %}text-expense{% endif %}">{{ d.amount | inr }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script id="reports-chart-data" type="application/json">{{ chart_data | tojson }}</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}
